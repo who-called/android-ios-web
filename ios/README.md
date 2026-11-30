@@ -53,9 +53,23 @@ radii. Signature `ScoreGauge` + `StatusBadge` + tinted `FeedbackBanner`.
 4. `CallDirectoryHandler` reads the file and adds blocking/identification entries.
 5. Reports go to `POST /reports` — **100% anonymous** (`deviceId` UUID only, no PII).
 
-## Wiring the Xcode project (no .xcodeproj committed yet)
+## Xcode project (generated)
 
-Create in Xcode:
+The project is described in `ios/project.yml` and generated with XcodeGen —
+the `.xcodeproj` is gitignored:
+
+```bash
+brew install xcodegen && cd ios && xcodegen
+```
+
+CI (`.github/workflows/ios-build.yml`, GitHub-hosted `macos-15`) generates it,
+builds the app + 3 extensions for the simulator (unsigned) and runs the tests on
+every push touching `ios/`. iOS 16+ (NavigationStack). Signing (Team, App Group
+capability on the Apple portal) still has to be set for a device/TestFlight build.
+
+### Historical manual wiring (reference)
+
+What `project.yml` encodes:
 1. **App target** `WhoCalled` (SwiftUI). Add `App.swift`, `Views/`, `ViewModels/`,
    `Services/`, `Shared/`, `Info.plist`, `WhoCalled.entitlements`.
    - **Warm-up resource**: add `Resources/warmup_ios.json` to the app target's
