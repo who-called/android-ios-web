@@ -8,8 +8,9 @@ import IdentityLookup
 /// Pure/offline: no network, no message content inspected — only the sender.
 struct MessageFilterService {
 
-  func action(for sender: String) -> ILMessageFilterAction {
-    guard let normalized = normalize(sender) else { return .none }
+  /// `sender` is optional in the IdentityLookup API (e.g. hidden sender) → allow.
+  func action(for sender: String?) -> ILMessageFilterAction {
+    guard let sender = sender, let normalized = normalize(sender) else { return .none }
     return blockedNumbers().contains(normalized) ? .junk : .none
   }
 
