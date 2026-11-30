@@ -29,6 +29,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- HTTPS only (exempt) — skips the export-compliance question on each TestFlight build. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIApplicationSceneManifest</key>

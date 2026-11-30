@@ -1,0 +1,152 @@
+name: "[ios] TestFlight"
+
+# Signed App Store build → TestFlight, from a GitHub-hosted Mac (no local Mac).
+#
+# SECURITY (public repo):
+# - Manual trigger only (workflow_dispatch): only people with write access can
+#   start it; never runs for pull requests or forks.
+# - Every secret lives in the `testflight` ENVIRONMENT (not repo secrets). That
+#   environment must be restricted to the `main` branch and require the owner's
+#   approval — so a workflow edited on another branch, or by someone else, can't
+#   read them. See ios/README.md § Release / TestFlight.
+# - Nothing signed or sensitive is uploaded as an artifact (artifacts of a public
+#   repo are downloadable). Key material is written to $RUNNER_TEMP and wiped.
+# - The warm-up list is pulled from the production API through the same
+#   short-lived-token gate as the apps; it is never committed or published.
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: "CFBundleShortVersionString (empty = value in ios/project.yml)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Archive & upload
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: testflight
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      BUNDLE_IDS: "com.whocalled.app com.whocalled.app.calldirectory com.whocalled.app.messagefilter com.whocalled.app.shareextension"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography
+
+      - name: Warm-up list (production API → app bundle)
+        run: |
+          mkdir -p WhoCalled/Resources
+          python3 ci/fetch_warmup.py --country 33 --out WhoCalled/Resources/warmup_ios.json
+
+      - name: Generate WhoCalled.xcodeproj
+        run: xcodegen generate
+
+      - name: Signing (certificate + App Store profiles via API)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          DIST_KEY_PEM: ${{ secrets.IOS_DIST_KEY_PEM }}
+        run: |
+          set -euo pipefail
+          P12_PASSWORD=$(openssl rand -hex 24); echo "::add-mask::$P12_PASSWORD"
+          KC_PASSWORD=$(openssl rand -hex 24); echo "::add-mask::$KC_PASSWORD"
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          P12="$RUNNER_TEMP/dist.p12"
+
+          P12_PASSWORD="$P12_PASSWORD" P12_OUT="$P12" python3 ci/asc_signing.py $BUNDLE_IDS
+
+          security create-keychain -p "$KC_PASSWORD" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASSWORD" "$KC"
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" -A
+          security import "$P12" -k "$KC" -P "$P12_PASSWORD" -f pkcs12 -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASSWORD" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$P12"
+          security find-identity -v -p codesigning "$KC" | sed -E 's/[0-9A-F]{40}/<sha1>/'
+          echo "KC=$KC" >> "$GITHUB_ENV"
+
+      - name: Archive
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUILD_OFFSET: ${{ vars.IOS_BUILD_OFFSET || '100' }}
+          MARKETING: ${{ inputs.marketing_version }}
+        run: |
+          set -euo pipefail
+          BUILD=$(( GITHUB_RUN_NUMBER + BUILD_OFFSET ))
+          echo "Build number: $BUILD"
+          EXTRA=()
+          if [ -n "$MARKETING" ]; then EXTRA+=("MARKETING_VERSION=$MARKETING"); fi
+          xcodebuild archive \
+            -project WhoCalled.xcodeproj -scheme WhoCalled -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/WhoCalled.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KC" ${EXTRA[@]+"${EXTRA[@]}"} \
+            | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log"
+
+      - name: Export IPA
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          PLIST="$RUNNER_TEMP/ExportOptions.plist"
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?>'
+            echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+            echo '<plist version="1.0"><dict>'
+            echo '<key>method</key><string>app-store-connect</string>'
+            echo "<key>teamID</key><string>$TEAM_ID</string>"
+            echo '<key>signingStyle</key><string>manual</string>'
+            echo '<key>signingCertificate</key><string>Apple Distribution</string>'
+            echo '<key>uploadSymbols</key><true/>'
+            echo '<key>provisioningProfiles</key><dict>'
+            for id in $BUNDLE_IDS; do echo "<key>$id</key><string>who-called CI $id</string>"; done
+            echo '</dict></dict></plist>'
+          } > "$PLIST"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/WhoCalled.xcarchive" \
+            -exportOptionsPlist "$PLIST" \
+            -exportPath "$RUNNER_TEMP/export" | tail -5
+          ls -la "$RUNNER_TEMP/export"
+
+      - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          chmod 600 ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          xcrun altool --upload-app -t ios -f "$RUNNER_TEMP"/export/*.ipa \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Clean up key material
+        if: always()
+        run: |
+          [ -n "${KC:-}" ] && security delete-keychain "$KC" || true
+          rm -rf ~/.appstoreconnect "$RUNNER_TEMP"/dist.p12 "$RUNNER_TEMP"/WhoCalled.xcarchive "$RUNNER_TEMP"/export

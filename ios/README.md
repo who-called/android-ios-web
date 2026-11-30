@@ -101,3 +101,45 @@ What `project.yml` encodes:
 `./gradlew`-style build isn't applicable; build via Xcode or `xcodebuild`.
 Unit tests in `WhoCalledTests/` cover phone normalization + model.
 ```
+
+## Release / TestFlight (no Mac)
+
+Workflow `.github/workflows/ios-testflight.yml` (manual, `main` only) on a
+GitHub-hosted Mac: warm-up list from the production API (`ios/ci/fetch_warmup.py`,
+same token gate as the apps — never committed nor published) → `xcodegen` →
+certificate + App Store profiles via the App Store Connect API
+(`ios/ci/asc_signing.py`) → archive → IPA → TestFlight.
+
+### One-time setup
+
+**Apple Developer portal** (developer.apple.com → Certificates, Identifiers & Profiles):
+1. *Identifiers → App Groups* → `group.com.whocalled.app`.
+2. *Identifiers → App IDs*, each with the **App Groups** capability ticked and
+   configured to `group.com.whocalled.app`:
+   `com.whocalled.app`, `com.whocalled.app.calldirectory`,
+   `com.whocalled.app.messagefilter`, `com.whocalled.app.shareextension`.
+3. Team ID: *Membership details* (10 characters).
+
+**App Store Connect** (appstoreconnect.apple.com):
+4. *Apps* → the app exists for bundle id `com.whocalled.app` (create it otherwise).
+5. *Users and Access → Integrations → App Store Connect API → Team Keys* →
+   generate a key, role **Admin** (needed to create certificates/profiles).
+   Note the **Key ID** and **Issuer ID**, download `AuthKey_XXXX.p8` (one-time download).
+
+**Distribution private key** (any machine with openssl, or a GitHub Codespace):
+6. `openssl genrsa -out who-called-dist.key 2048` — the CI creates the matching
+   Apple Distribution certificate itself on its first run. Keep a copy offline.
+
+**GitHub** (repo → Settings):
+7. *Environments → New environment* `testflight`: **Required reviewers** = owner,
+   **Deployment branches** = selected → `main` only.
+8. In that environment, add the secrets (paste file contents as-is):
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (content of the
+   .p8), `IOS_DIST_KEY_PEM` (content of who-called-dist.key). Then delete the local files.
+9. *Branches → protect `main`*: require a pull request + review from Code Owners
+   (`.github/CODEOWNERS`), no force-push.
+10. *Actions → General*: "Require approval for all external contributors" for fork PRs.
+11. Optional variable `IOS_BUILD_OFFSET` (default 100): build number = run number + offset,
+    must stay above the last build uploaded to App Store Connect.
+
+Then *Actions → [ios] TestFlight → Run workflow* on `main`, approve the deployment.

@@ -34,6 +34,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app
         INFOPLIST_FILE: WhoCalled/Info.plist
         CODE_SIGN_ENTITLEMENTS: WhoCalled/WhoCalled.entitlements
+      configs:
+        Release:
+          # App Store signing (CI): profiles created by ios/ci/asc_signing.py
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "who-called CI com.whocalled.app"
     dependencies:
       - target: CallDirectory
       - target: MessageFilter
@@ -59,6 +65,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.calldirectory
         INFOPLIST_FILE: CallDirectory/Info.plist
         CODE_SIGN_ENTITLEMENTS: CallDirectory/CallDirectory.entitlements
+      configs:
+        Release:
+          # App Store signing (CI): profiles created by ios/ci/asc_signing.py
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "who-called CI com.whocalled.app.calldirectory"
 
   MessageFilter:
     type: app-extension
@@ -78,6 +90,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.messagefilter
         INFOPLIST_FILE: MessageFilter/Info.plist
         CODE_SIGN_ENTITLEMENTS: MessageFilter/MessageFilter.entitlements
+      configs:
+        Release:
+          # App Store signing (CI): profiles created by ios/ci/asc_signing.py
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "who-called CI com.whocalled.app.messagefilter"
 
   ShareExtension:
     type: app-extension
@@ -94,6 +112,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.shareextension
         INFOPLIST_FILE: ShareExtension/Info.plist
         CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
+      configs:
+        Release:
+          # App Store signing (CI): profiles created by ios/ci/asc_signing.py
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "who-called CI com.whocalled.app.shareextension"
 
   WhoCalledTests:
     type: bundle.unit-test

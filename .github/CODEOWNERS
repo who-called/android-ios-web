@@ -1,0 +1,5 @@
+# CI and signing code can reach release secrets: owner review required
+# (effective once branch protection on main enables "Require review from Code Owners").
+/.github/        @maximedotair
+/ios/ci/         @maximedotair
+/ios/project.yml @maximedotair
