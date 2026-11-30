@@ -1,0 +1,107 @@
+# XcodeGen spec — the source of truth for the iOS Xcode project.
+# The .xcodeproj is GENERATED (gitignored):  brew install xcodegen && cd ios && xcodegen
+# CI builds it on a GitHub-hosted macOS runner (.github/workflows/ios-build.yml).
+name: WhoCalled
+
+options:
+  bundleIdPrefix: com.whocalled
+  deploymentTarget:
+    iOS: "16.0"          # NavigationStack is used throughout
+  createIntermediateGroups: true
+  developmentLanguage: fr
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.6.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Merge the committed Info.plist files with Xcode's generated bundle keys.
+    GENERATE_INFOPLIST_FILE: YES
+
+targets:
+  WhoCalled:
+    type: application
+    platform: iOS
+    sources:
+      - path: WhoCalled
+        excludes:
+          - "Info.plist"
+          - "WhoCalled.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app
+        INFOPLIST_FILE: WhoCalled/Info.plist
+        CODE_SIGN_ENTITLEMENTS: WhoCalled/WhoCalled.entitlements
+    dependencies:
+      - target: CallDirectory
+      - target: MessageFilter
+      - target: ShareExtension
+    scheme:
+      testTargets:
+        - WhoCalledTests
+
+  CallDirectory:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CallDirectory
+        excludes:
+          - "Info.plist"
+          - "CallDirectory.entitlements"
+      - WhoCalled/Shared/AppConstants.swift
+      - WhoCalled/Shared/Countries.swift
+      - WhoCalled/Shared/ScoredNumber.swift
+      - WhoCalled/Shared/SharedStore.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.calldirectory
+        INFOPLIST_FILE: CallDirectory/Info.plist
+        CODE_SIGN_ENTITLEMENTS: CallDirectory/CallDirectory.entitlements
+
+  MessageFilter:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MessageFilter
+        excludes:
+          - "Info.plist"
+          - "MessageFilter.entitlements"
+          - "README.md"
+      - WhoCalled/Shared/AppConstants.swift
+      - WhoCalled/Shared/Countries.swift
+      - WhoCalled/Shared/ScoredNumber.swift
+      - WhoCalled/Shared/SharedStore.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.messagefilter
+        INFOPLIST_FILE: MessageFilter/Info.plist
+        CODE_SIGN_ENTITLEMENTS: MessageFilter/MessageFilter.entitlements
+
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "Info.plist"
+          - "ShareExtension.entitlements"
+      - WhoCalled/Shared/AppConstants.swift
+      - WhoCalled/Shared/PhoneNormalizer.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.shareextension
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
+
+  WhoCalledTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - WhoCalledTests
+    dependencies:
+      - target: WhoCalled
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.whocalled.app.tests

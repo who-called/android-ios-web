@@ -31,3 +31,8 @@ build/
 **/assets/warmup_ios.json
 **/assets/manifest.json
 **/Resources/warmup_ios.json
+
+# iOS — the Xcode project is generated from ios/project.yml (XcodeGen)
+ios/*.xcodeproj/
+ios/build.log
+ios/test.log
