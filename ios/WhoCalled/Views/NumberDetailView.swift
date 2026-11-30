@@ -45,7 +45,7 @@ struct NumberDetailView: View {
   }
   private var verdictExplanation: String {
     let confidence = viewModel.lookup?.confidenceLevel ?? "none"
-    switch status {
+    return switch status {
     case "block":
       confidence == "high"
         ? "Forte convergence vers un appel indésirable."

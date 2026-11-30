@@ -583,7 +583,9 @@ struct TraceGameView: View {
   /// `onBackdropTap` (when set) fires on a tap in the dim area outside the card,
   /// so a stray tap never leaves the player stuck behind the modal.
   private func overlayCard<C: View>(onBackdropTap: (() -> Void)? = nil, @ViewBuilder _ content: () -> C) -> some View {
-    ModalCard(onBackdropTap: onBackdropTap) { content() }
+    // Build the content now: ModalCard stores an escaping closure.
+    let built = content()
+    return ModalCard(onBackdropTap: onBackdropTap) { built }
   }
 
   // MARK: - actions
