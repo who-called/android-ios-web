@@ -112,7 +112,8 @@ struct SettingsView: View {
         // HIDDEN notification debug section — triple-tap the version to reveal.
         // Verifies the whole pipeline: permission → banner → tap routing.
         if showNotifDebug {
-          Section("Debug notifications") {
+          // No Section(title) init takes a footer: use the header/footer form.
+          Section {
             Text(notifAuthLabel).font(.footnote)
             Button("Tester une notification (5 s)") {
               Task {
@@ -127,6 +128,8 @@ struct SettingsView: View {
                 UIApplication.shared.open(url)
               }
             }
+          } header: {
+            Text("Debug notifications")
           } footer: {
             Text("Envoyez le test puis quittez l'app : la bannière doit arriver ~5 s plus tard. Triple-tap sur la version pour masquer ce panneau.")
           }
