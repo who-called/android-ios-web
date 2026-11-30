@@ -73,7 +73,14 @@ final class DefenseEngine {
   var running = false, over = false
   private var lastFrame: TimeInterval = 0
 
-  var rank: GameScoreResponseDTO?
+  /// Reduced effects (fewer particles, no ambient glow) when the phone is in Low
+  /// Power Mode or thermally throttled — keeps the frame rate up instead of
+  /// hiding the game. Re-checked at every `start()`.
+  private(set) var lowFx = false
+  /// Hard caps so a late wave with rapid+spread fire can't flood the renderer.
+  private var maxParts: Int { lowFx ? 60 : 140 }
+  private let maxPops = 12
+
   var onGameOver: ((Int, Int) -> Void)?
 
   func lineY() -> CGFloat { h - 58 }
@@ -95,7 +102,9 @@ final class DefenseEngine {
     elapsed = 0; spawnT = 0; pickT = 6; fireT = 0; rapid = 0; spread = 0; slow = 0
     firing = false; muzzle = 0
     shake = 0; lineFlash = 0; flash = 0; eventT = 6; fakeA = 0; fakeDigits = ""; lastWave = 1; nova = 0
-    rank = nil; initStars(); running = true; over = false; lastFrame = 0
+    let thermal = ProcessInfo.processInfo.thermalState
+    lowFx = ProcessInfo.processInfo.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
+    initStars(); running = true; over = false; lastFrame = 0
     for i in 0..<4 { makeRed(y0: -20 - CGFloat(i) * 80) }  // alive immediately
   }
 
@@ -154,8 +163,13 @@ final class DefenseEngine {
     item = nil; charge = 0
   }
   private func ring(_ x: CGFloat, _ y: CGFloat, _ c: Color, _ mx: CGFloat) { rings.append(Ring(x, y, mx, c)) }
-  private func burst(_ x: CGFloat, _ y: CGFloat, _ c: Color, _ n: Int) { for _ in 0..<n { let a = CGFloat.random(in: 0...6.28); let s = rand(40, 190); parts.append(Particle(x, y, cos(a) * s, sin(a) * s, rand(0.4, 0.8), c)) } }
-  private func pop(_ x: CGFloat, _ y: CGFloat, _ text: String, _ c: Color) { pops.append(Pop(x, y, text, c)) }
+  private func burst(_ x: CGFloat, _ y: CGFloat, _ c: Color, _ n0: Int) {
+    let n = min(lowFx ? (n0 + 1) / 2 : n0, max(0, maxParts - parts.count)); if n == 0 { return }
+    for _ in 0..<n { let a = CGFloat.random(in: 0...6.28); let s = rand(40, 190); parts.append(Particle(x, y, cos(a) * s, sin(a) * s, rand(0.4, 0.8), c)) } }
+  private func pop(_ x: CGFloat, _ y: CGFloat, _ text: String, _ c: Color) {
+    if pops.count >= maxPops { pops.removeFirst() }
+    pops.append(Pop(x, y, text, c))
+  }
   private func comboColor() -> Color { combo >= 12 ? Self.comboHot : (combo >= 6 ? Self.amber : Self.cy) }
 
   private func killRed(_ e: Enemy) {
